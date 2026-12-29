@@ -1,3 +1,7 @@
 venv/
 __pycache__/
 *.db
+info.txt
+secondtemp.py
+test.py
+third.py

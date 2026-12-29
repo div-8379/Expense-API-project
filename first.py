@@ -25,10 +25,11 @@ class CheckPut(BaseModel):
     Is_recurring : Optional[Literal[True,False]] =None
 
 link = r"MyFirstDb.db"
+
 def createTable():
-# print(dir(sq))
+    connect = sq.connect(link)
     try:
-        with sq.connect(link) as connect:
+        with connect:
             cursor = connect.cursor()
             cursor.execute(""" 
             CREATE TABLE IF NOT EXISTS Expense_Tracker (Id INTEGER PRIMARY KEY ,
@@ -48,86 +49,99 @@ def createTable():
     except Exception as e:
         print(f"Error Occured : {e}")
         raise
-
     else:
         print(f"database created ")
+    finally:
+        connect.close()
 
 @asynccontextmanager
 async def start(app: FastAPI):
     createTable()
     yield
-    print(f"the server with table Expense_Track is eliminated")
+    print(f"the server with table Expense_Tracker is eliminated")
 
 app = FastAPI(lifespan = start)
 
 def read_data(for_one = None, to_filter = None ):
 
-    with sq.connect(link) as conn:
-        conn.row_factory = sq.Row
-        try:
-            cur = conn.cursor()       
-            if to_filter is None:
-                if for_one is None :
-                    data = cur.execute(""" SELECT * FROM Expense_Tracker """)
-                    result = data.fetchall()
-                    if not result:
-                        raise HTTPException(status_code=404,detail=" The Table you are looking for is Empty")
-                
-                else:
-                    data = cur.execute(""" SELECT * FROM Expense_Tracker WHERE Id=?; """,[for_one])
-                    result = data.fetchone()
-                    if not result:
-                        raise HTTPException(status_code=404,detail="No result found for corresponding id")
-            else:
-                data = cur.execute(f"SELECT * FROM Expense_Tracker WHERE {to_filter[0]} = ?",[to_filter[1]])
+    connect = sq.connect(link)
+    connect.row_factory = sq.Row
+    try:
+        cur = connect.cursor()       
+        if to_filter is None:
+            if for_one is None :
+                data = cur.execute(""" SELECT * FROM Expense_Tracker """)
                 result = data.fetchall()
                 if not result:
-                    raise HTTPException(status_code=404,detail="No Row could be Selecetd for given Category and Value")
-
-        except sq.DatabaseError as dberr:
-            raise HTTPException(detail=f"err{dberr}",status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
-        
-        except HTTPException :
-            raise 
+                    raise HTTPException(status_code=404,detail=" The Table you are looking for is Empty")
                 
-        except Exception as e:
-            raise HTTPException(detail=f"Error Occured : {e}",status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
-        
-        return result
-
+            else:
+                data = cur.execute(""" SELECT * FROM Expense_Tracker WHERE Id=?; """,[for_one])
+                result = data.fetchone()
+                if not result:
+                    raise HTTPException(status_code=404,detail="No result found for corresponding id")
+        else:
+            data = cur.execute(f"SELECT * FROM Expense_Tracker WHERE {to_filter[0]} = ?",[to_filter[1]])
+            result = data.fetchall()
+            if not result:
+                raise HTTPException(status_code=404,detail="No Row could be Selecetd for given Category and Value")
+    except sq.DatabaseError as dberr:
+        raise HTTPException(detail=f"err{dberr}",status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    except HTTPException :
+        raise                 
+    except Exception as e:
+        raise HTTPException(detail=f"Error Occured : {e}",status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    else:
+        print("returning data to user")
+    finally:
+        connect.close()
+    return result
 
 def save_data(new_data : Dict):
-    with sq.connect(link) as conn:
-            try:
-                cur = conn.cursor()
-                cur.execute(f""" INSERT INTO Expense_tracker (Title,Expenditure,Category,Payment_Method,Date,Is_recurring,Created_At) VALUES(?,?,?,?,?,?,?)""",[new_data["Title"],new_data["Expenditure"],new_data["Category"],new_data["Payment_Method"],new_data["Date"],new_data["Is_recurring"],datetime.now().isoformat()])
-            except HTTPException :
-                raise
-            except Exception as e:
-                raise HTTPException(detail=f"Error occured : {e}",status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
-            
-            return cur.lastrowid
+    connect = sq.connect(link)
+    try:
+        with connect:
+            cur = connect.cursor()
+            cur.execute(f""" INSERT INTO Expense_tracker (Title,Expenditure,Category,Payment_Method,Date,Is_recurring,Created_At) VALUES(?,?,?,?,?,?,?)""",[new_data["Title"],new_data["Expenditure"],new_data["Category"],new_data["Payment_Method"],new_data["Date"],new_data["Is_recurring"],datetime.now().isoformat()])
+            saved_id = cur.lastrowid
+    except HTTPException :
+        raise
+    except Exception as e:
+        raise HTTPException(detail=f"Error occured : {e}",status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    else:
+        print("user data is saved succesfully")
+    finally:
+        connect.close()
+    return saved_id
             
 def update_data(id : int ,data : Dict ,col : List[str]):
-    with sq.connect(link) as conn:
-        try:
-            cur = conn.cursor()
+    connect = sq.connect(link)
+    try:
+        with connect:
+            cur = connect.cursor()
             for individual in col:
-                cur.execute(f""" UPDATE Expense_tracker SET {individual}= ? WHERE Id = ?""",[data[individual],id])
-        except Exception as e:
-            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,detail=f"Error occured : {e}")
-        
-        return f"data updated at {id} id"
+                    cur.execute(f""" UPDATE Expense_tracker SET {individual}= ? WHERE Id = ?""",[data[individual],id])
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,detail=f"Error occured : {e}")
+    else:
+        print("user data updated succesfully")
+    finally:
+        connect.close()
+    return f"data updated at {id} id"
 
 def delete_data(id : int ):
-    with sq.connect(link) as conn:
-            try:
-                cur = conn.cursor()
-                res = cur.execute(f""" DELETE FROM Expense_tracker WHERE Id = ?""",[id])
-            except Exception as e:
-                raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,detail=f"Error occured : {e}")
-            
-            return f"data deleted for {id} id "
+    connect = sq.connect(link)
+    try:
+        with connect:
+            cur = connect.cursor()
+            res = cur.execute(f""" DELETE FROM Expense_tracker WHERE Id = ?""",[id])
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,detail=f"Error occured : {e}")
+    else:
+        print("user data deleted")
+    finally:
+        connect.close()
+    return f"data deleted for {id} id "
     
             
 @app.get("/")
@@ -137,7 +151,6 @@ def root():
 @app.get("/wholedata")
 def alldata():
     data = read_data()
-    # print(data)
     return data
 
 @app.get("/onedata/{id}")
@@ -149,7 +162,6 @@ def onedata(id : Annotated[int,Path(gt=0)]):
 @app.post("/adddata")
 def adddata(data : CheckPost):
     data = data.model_dump(mode="json")
-    # print(data)
     saved_id = save_data(data)
 
     return JSONResponse(status_code=201,content=f"new record created at id {saved_id}")
@@ -163,7 +175,6 @@ def changedata(id : Annotated[int,Path(gt=0)] , updated : CheckPut ):
     
     read_data(for_one=id)
     result = update_data(id,updated,changedcol)
-
     return JSONResponse(content=result,status_code=status.HTTP_200_OK)
 
 @app.delete("/deletedata/{id}")
@@ -187,22 +198,3 @@ def filterdata(filter_by : Annotated[str,Query()],value : Annotated[str,Query()]
             raise HTTPException(detail=f"INVALID!! choose the value from {value_cols[1]}",status_code=status.HTTP_400_BAD_REQUEST)
     data = read_data(to_filter=[filter_by,value])
     return data
-# save_data()
-# try:
-#     for i in range(6):
-#         with sq.connect(link) as conn:
-#             cur = conn.cursor()
-#             cur.execute(f""" DELETE FROM EXPENSE_TRACKER """)
-#             cur.execute(f""" DELETE FROM sqlite_sequence WHERE name = 'Expense_Tracker' """)
-#             print(cur.lastrowid)
-# except Exception as e:
-#     print(e)
-# else:
-#     print("done",cur.rowcount)
-
-# adddata(CheckPost(Title= "Grocery Shopping",
-#     Expenditure= 1200,
-#     Category= "Food",
-#     Payment_Method= "UPI",
-#     Date= "2026-12-28",
-#     Is_recurring= False))
